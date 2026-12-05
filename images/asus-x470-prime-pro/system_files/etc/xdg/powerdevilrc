@@ -1,0 +1,10 @@
+# Turn the screen off after 10 minutes idle on AC; never dim; never auto-suspend.
+# Turning the output off also lets the GPU drop its memory clock (~5 W idle).
+# Per-user ~/.config/powerdevilrc still overrides these.
+[AC][Display]
+DimDisplayWhenIdle=false
+TurnOffDisplayIdleTimeoutSec=600
+TurnOffDisplayWhenIdle=true
+
+[AC][SuspendAndShutdown]
+AutoSuspendAction=0

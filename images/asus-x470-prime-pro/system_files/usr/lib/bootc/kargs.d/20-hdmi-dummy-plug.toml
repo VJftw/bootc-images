@@ -1,0 +1,7 @@
+# HDMI dummy plug used for Sunshine streaming (see /usr/libexec/sunshine-dummy-plug).
+# video=...:e forces the output on even if the plug isn't detected (what Bazzite's
+#   custom-resolution-helper `add HDMI-A-1:e` sets as a local karg).
+# drm.edid_firmware forces its original EDID (Samsung Q800T, HDMI 2.1, from v4l-utils
+#   utils/edid-decode/data/samsung-q800t-hdmi2.1), as the plug sometimes stops presenting it
+#   and then only offers 640x480. The file is also in the initramfs, where amdgpu probes it.
+kargs = ["video=HDMI-A-1:e", "drm.edid_firmware=HDMI-A-1:edid/samsung-q800t-hdmi2.1.bin"]
