@@ -1,1 +1,1 @@
-FROM ghcr.io/ublue-os/bazzite-deck:stable@sha256:94f6d1a5c8733277efbeac5e397270fc37b85ee9b79d9fd9affa8b94fb3009a6
+FROM ghcr.io/ublue-os/bazzite-deck:stable@sha256:82f61f7fe93abbb5cbe53f0c9cc06b4d6b21282d82dc7a689411ae74325f4843
