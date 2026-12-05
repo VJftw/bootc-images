@@ -23,6 +23,9 @@ ASUS X470 Prime Pro desktop.
     - `lm_sensors` and `liquidctl`
     - Out-of-tree `it87` driver for the IT8665E Super I/O fan controller
     - `acpi_enforce_resources=lax` kernel argument
+  - Sunshine streaming via an HDMI dummy plug (`/usr/libexec/sunshine-dummy-plug`): use it as Sunshine's global prep command (`global_prep_cmd = [{"do":"/usr/libexec/sunshine-dummy-plug start","undo":"/usr/libexec/sunshine-dummy-plug stop"}]`). On start it switches the dummy (`HDMI-A-1`) to the client's mode, makes it primary, disables the monitor (`DP-1`) and blocks screen-off; on stop it restores the monitor and parks the dummy at 60 Hz before disabling it, because higher refresh rates keep the RX 5700 memory clock at max (~29 W idle instead of ~5 W). Logs to `/tmp/sunshine-dummy-plug.log`
+  - HDMI dummy plug kernel arguments: `video=HDMI-A-1:e` forces the output on (what Bazzite's `custom-resolution-helper add` sets locally), and `drm.edid_firmware=HDMI-A-1:edid/samsung-q800t-hdmi2.1.bin` forces its original EDID (Samsung Q800T, HDMI 2.1, from v4l-utils), as the plug sometimes stops presenting it and then only offers 640x480. The EDID is in the regenerated initramfs because amdgpu probes from there
+  - KDE turns the screen off after 10 minutes idle on AC, never dims and never auto-suspends (`/etc/xdg/powerdevilrc`; per-user settings still override it)
 
 ### gpd-winmax2-2025
 

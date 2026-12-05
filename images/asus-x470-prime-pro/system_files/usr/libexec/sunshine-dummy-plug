@@ -1,0 +1,91 @@
+#!/usr/bin/env bash
+# Sunshine global prep command: stream from the HDMI dummy plug instead of the real monitor.
+#   sunshine.conf: global_prep_cmd = [{"do":"/usr/libexec/sunshine-dummy-plug start","undo":"/usr/libexec/sunshine-dummy-plug stop"}]
+# start: switch the dummy to the client's resolution/refresh rate, make it primary, disable the real monitor.
+# stop:  restore the real monitor, park the dummy at 4K60 and disable it.
+#        (At 4K 100/120 Hz the RX 5700 pins its memory clock at max and idles at ~29 W instead of ~5 W,
+#        and KDE falls back to the dummy's last mode when the real monitor is switched off.)
+set -Eeuxo pipefail
+
+exec > "/tmp/sunshine-dummy-plug.log" 2>&1
+
+export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+export DBUS_SESSION_BUS_ADDRESS="${DBUS_SESSION_BUS_ADDRESS:-unix:path=$XDG_RUNTIME_DIR/bus}"
+# KWin's socket name varies between logins (wayland-0, wayland-1, ...): use the one that exists.
+if [ -z "${WAYLAND_DISPLAY:-}" ] || [ ! -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" ]; then
+    WAYLAND_DISPLAY="$(find "$XDG_RUNTIME_DIR" -maxdepth 1 -type s -name 'wayland-[0-9]*' -printf '%f\n' | sort | head -1)"
+fi
+export WAYLAND_DISPLAY
+
+REAL_DISPLAY_ID="${REAL_DISPLAY_ID:-DP-1}"
+VIRTUAL_DISPLAY_ID="${VIRTUAL_DISPLAY_ID:-HDMI-A-1}"
+DEFAULT_MODE="${DEFAULT_MODE:-3440x1440@100}"
+VIRTUAL_IDLE_WIDTH="${VIRTUAL_IDLE_WIDTH:-3840}"
+VIRTUAL_IDLE_HEIGHT="${VIRTUAL_IDLE_HEIGHT:-2160}"
+
+INHIBIT_PIDFILE="$XDG_RUNTIME_DIR/sunshine-idle-inhibit.pid"
+
+# Run a command on the host if Sunshine runs this script inside its flatpak sandbox.
+host() {
+    if [ -f /.flatpak-info ]; then
+        flatpak-spawn --host "$@"
+    else
+        "$@"
+    fi
+}
+
+kscreen-doctor() {
+    host /usr/bin/kscreen-doctor "$@"
+}
+
+# Stop KDE turning the screen off while streaming (it would black out the stream).
+# Runs in its own process group so stop can end kde-inhibit and its sleep together.
+start_idle_inhibit() {
+    stop_idle_inhibit
+    host setsid sh -c 'echo $$ > "$1"; exec kde-inhibit --screenSaver sleep infinity' \
+        sh "$INHIBIT_PIDFILE" < /dev/null > /dev/null 2>&1 &
+}
+
+stop_idle_inhibit() {
+    if host test -f "$INHIBIT_PIDFILE"; then
+        host sh -c 'kill -- -"$(cat "$1")" 2>/dev/null; rm -f "$1"' sh "$INHIBIT_PIDFILE" || true
+    fi
+}
+
+park_at_60hz() {
+    kscreen-doctor "output.$VIRTUAL_DISPLAY_ID.addCustomMode.$1.$2.60000.full" || true
+    kscreen-doctor "output.$VIRTUAL_DISPLAY_ID.mode.${1}x${2}@60" || true
+}
+
+case "${1:-}" in
+start)
+    # Wake the display in case KDE turned it off for idleness.
+    kscreen-doctor --dpms on || true
+    start_idle_inhibit
+
+    mode="${SUNSHINE_CLIENT_WIDTH}x${SUNSHINE_CLIENT_HEIGHT}@${SUNSHINE_CLIENT_FPS}"
+    kscreen-doctor "output.$VIRTUAL_DISPLAY_ID.addCustomMode.${SUNSHINE_CLIENT_WIDTH}.${SUNSHINE_CLIENT_HEIGHT}.${SUNSHINE_CLIENT_FPS}000.full" || true
+    kscreen-doctor "output.$VIRTUAL_DISPLAY_ID.enable" "output.$VIRTUAL_DISPLAY_ID.mode.$mode"
+    kscreen-doctor "output.$VIRTUAL_DISPLAY_ID.primary"
+    sleep 1
+    kscreen-doctor "output.$REAL_DISPLAY_ID.disable"
+    ;;
+stop)
+    stop_idle_inhibit
+
+    kscreen-doctor "output.$REAL_DISPLAY_ID.enable" "output.$REAL_DISPLAY_ID.primary"
+    sleep 1
+    # Park the dummy at 60 Hz so the GPU can idle when KDE falls back to it. First at the
+    # client's resolution (works even when the dummy presents no EDID and only custom modes
+    # are accepted), then at 4K60 if the driver allows it. kscreen-doctor exits 0 on failure,
+    # so a rejected mode just leaves the previous one in place.
+    park_at_60hz "${SUNSHINE_CLIENT_WIDTH:-2560}" "${SUNSHINE_CLIENT_HEIGHT:-1440}"
+    park_at_60hz "$VIRTUAL_IDLE_WIDTH" "$VIRTUAL_IDLE_HEIGHT"
+    kscreen-doctor "output.$VIRTUAL_DISPLAY_ID.disable"
+    kscreen-doctor "output.$REAL_DISPLAY_ID.enable" "output.$REAL_DISPLAY_ID.mode.$DEFAULT_MODE"
+    ;;
+*)
+    echo "usage: $0 start|stop" >&2
+    exit 64
+    ;;
+esac

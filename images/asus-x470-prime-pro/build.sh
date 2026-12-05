@@ -28,3 +28,7 @@ rm -rf /tmp/it87
 echo it87 > /etc/modules-load.d/it87.conf
 
 systemctl enable coolercontrold.service
+
+# Regenerate the initramfs so it contains the HDMI dummy plug EDID (see dracut.conf.d/90-hdmi-dummy-edid.conf)
+dracut --no-hostonly --kver "${KVER}" --reproducible -v --add ostree -f "/usr/lib/modules/${KVER}/initramfs.img"
+chmod 0600 "/usr/lib/modules/${KVER}/initramfs.img"
