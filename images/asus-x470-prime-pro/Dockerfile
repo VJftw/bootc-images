@@ -1,1 +1,1 @@
-FROM ghcr.io/ublue-os/bazzite:stable@sha256:010694887473b8e72ae5acff044d630c67cd50001cc774ea7cfa85454ec7edf1
+FROM ghcr.io/ublue-os/bazzite:stable@sha256:c26449834016a830bd5531fdb96b100d709752b180012d941569bf778593a27f
