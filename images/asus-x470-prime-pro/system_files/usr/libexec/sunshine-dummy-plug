@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Sunshine global prep command: stream from the HDMI dummy plug instead of the real monitor.
-#   sunshine.conf: global_prep_cmd = [{"do":"sh -c 'exec flatpak-spawn --host --env=SUNSHINE_CLIENT_WIDTH=$SUNSHINE_CLIENT_WIDTH --env=SUNSHINE_CLIENT_HEIGHT=$SUNSHINE_CLIENT_HEIGHT --env=SUNSHINE_CLIENT_FPS=$SUNSHINE_CLIENT_FPS /usr/libexec/sunshine-dummy-plug start'","undo":"sh -c 'exec flatpak-spawn --host --env=SUNSHINE_CLIENT_WIDTH=$SUNSHINE_CLIENT_WIDTH --env=SUNSHINE_CLIENT_HEIGHT=$SUNSHINE_CLIENT_HEIGHT --env=SUNSHINE_CLIENT_FPS=$SUNSHINE_CLIENT_FPS /usr/libexec/sunshine-dummy-plug stop'"}]
+#   sunshine.conf: global_prep_cmd = [{"do":"<config dir>/sunshine-dummy-plug-host start","undo":"<config dir>/sunshine-dummy-plug-host stop"}]
+#   (written by sunshine-dummy-plug-config; the wrapper uses flatpak-spawn to run this script on the host)
 # start: switch the dummy to the client's resolution/refresh rate, make it primary, disable the real monitor.
 # stop:  restore the real monitor, park the dummy at 4K60 and disable it.
 #        (At 4K 100/120 Hz the RX 5700 pins its memory clock at max and idles at ~29 W instead of ~5 W,
