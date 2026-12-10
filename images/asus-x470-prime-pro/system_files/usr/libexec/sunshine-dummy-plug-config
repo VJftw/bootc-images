@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 # Point the Sunshine flatpak's global prep command at /usr/libexec/sunshine-dummy-plug.
+# The flatpak sandbox has its own /usr, so the command is run on the host with flatpak-spawn.
 # Run before Sunshine starts (see app-dev.lizardbyte.app.Sunshine.service.d/10-dummy-plug.conf).
 # Only the global_prep_cmd line is managed; other settings, including ones saved from the web UI, are kept.
 set -euo pipefail
 
 CONF="${SUNSHINE_CONF:-$HOME/.var/app/dev.lizardbyte.app.Sunshine/config/sunshine/sunshine.conf}"
-LINE='global_prep_cmd = [{"do":"/usr/libexec/sunshine-dummy-plug start","undo":"/usr/libexec/sunshine-dummy-plug stop"}]'
+LINE='global_prep_cmd = [{"do":"flatpak-spawn --host /usr/libexec/sunshine-dummy-plug start","undo":"flatpak-spawn --host /usr/libexec/sunshine-dummy-plug stop"}]'
 
 mkdir -p "$(dirname "$CONF")"
 touch "$CONF"
