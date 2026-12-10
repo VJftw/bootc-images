@@ -1,12 +1,17 @@
 #!/usr/bin/env bash
 # Point the Sunshine flatpak's global prep command at /usr/libexec/sunshine-dummy-plug.
 # The flatpak sandbox has its own /usr, so the command is run on the host with flatpak-spawn.
+# flatpak-spawn --host does not pass the environment through, so forward the client's mode
+# (SUNSHINE_CLIENT_*) explicitly, using sh to expand it inside the sandbox.
 # Run before Sunshine starts (see app-dev.lizardbyte.app.Sunshine.service.d/10-dummy-plug.conf).
 # Only the global_prep_cmd line is managed; other settings, including ones saved from the web UI, are kept.
 set -euo pipefail
 
 CONF="${SUNSHINE_CONF:-$HOME/.var/app/dev.lizardbyte.app.Sunshine/config/sunshine/sunshine.conf}"
-LINE='global_prep_cmd = [{"do":"flatpak-spawn --host /usr/libexec/sunshine-dummy-plug start","undo":"flatpak-spawn --host /usr/libexec/sunshine-dummy-plug stop"}]'
+LINE=$(cat <<'EOF'
+global_prep_cmd = [{"do":"sh -c 'exec flatpak-spawn --host --env=SUNSHINE_CLIENT_WIDTH=$SUNSHINE_CLIENT_WIDTH --env=SUNSHINE_CLIENT_HEIGHT=$SUNSHINE_CLIENT_HEIGHT --env=SUNSHINE_CLIENT_FPS=$SUNSHINE_CLIENT_FPS /usr/libexec/sunshine-dummy-plug start'","undo":"sh -c 'exec flatpak-spawn --host --env=SUNSHINE_CLIENT_WIDTH=$SUNSHINE_CLIENT_WIDTH --env=SUNSHINE_CLIENT_HEIGHT=$SUNSHINE_CLIENT_HEIGHT --env=SUNSHINE_CLIENT_FPS=$SUNSHINE_CLIENT_FPS /usr/libexec/sunshine-dummy-plug stop'"}]
+EOF
+)
 
 mkdir -p "$(dirname "$CONF")"
 touch "$CONF"
