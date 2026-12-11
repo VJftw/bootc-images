@@ -3,6 +3,8 @@
 #   sunshine.conf: global_prep_cmd = [{"do":"<config dir>/sunshine-dummy-plug-host start","undo":"<config dir>/sunshine-dummy-plug-host stop"}]
 #   (written by sunshine-dummy-plug-config; the wrapper uses flatpak-spawn to run this script on the host)
 # start: switch the dummy to the client's resolution/refresh rate, make it primary, disable the real monitor.
+#        Aborts without touching the displays (and shows a notification) if Sunshine has no approved
+#        screen sharing permission, which would otherwise leave a blank host screen and no video.
 # stop:  restore the real monitor, park the dummy at 4K60 and disable it.
 #        (At 4K 100/120 Hz the RX 5700 pins its memory clock at max and idles at ~29 W instead of ~5 W,
 #        and KDE falls back to the dummy's last mode when the real monitor is switched off.)
@@ -39,6 +41,22 @@ kscreen-doctor() {
     host /usr/bin/kscreen-doctor "$@"
 }
 
+SUNSHINE_APP_ID=dev.lizardbyte.app.Sunshine
+SUNSHINE_CONFIG_DIR="${SUNSHINE_CONFIG_DIR:-$HOME/.var/app/$SUNSHINE_APP_ID/config/sunshine}"
+
+# Sunshine captures through the KDE screen sharing portal, which remembers the user's approval as a
+# restore token (kept by Sunshine in portal_token, and by the portal in the "remote-desktop" table of
+# the permission store). Without a valid token the portal opens an approval dialog, and after the
+# displays have been switched that dialog is on a monitor nobody sees: the stream gets no video and
+# the real monitor stays off.
+screen_share_granted() {
+    local token
+    token="$(cat "$SUNSHINE_CONFIG_DIR/portal_token" 2>/dev/null || true)"
+    [ -n "$token" ] || return 1
+    host flatpak permissions remote-desktop |
+        awk -F'\t' -v t="$token" -v a="$SUNSHINE_APP_ID" '$2 == t && $3 == a { found = 1 } END { exit !found }'
+}
+
 # Stop KDE turning the screen off while streaming (it would black out the stream).
 # Runs in its own process group so stop can end kde-inhibit and its sleep together.
 start_idle_inhibit() {
@@ -60,6 +78,16 @@ park_at_60hz() {
 
 case "${1:-}" in
 start)
+    # Refuse to switch displays when the stream could not get video, and say why on the screen
+    # that is still on.
+    if ! screen_share_granted; then
+        echo "Screen sharing is not approved for $SUNSHINE_APP_ID: not switching displays" >&2
+        host notify-send --app-name=Sunshine --urgency=critical --icon=dialog-warning \
+            "Sunshine cannot stream yet" \
+            "KDE screen sharing is not approved for Sunshine, so the displays were left as they are. Accept the screen sharing dialog on this monitor and choose to remember it (restart Sunshine if no dialog appears), then connect again." || true
+        exit 1
+    fi
+
     # Wake the display in case KDE turned it off for idleness.
     kscreen-doctor --dpms on || true
     start_idle_inhibit
