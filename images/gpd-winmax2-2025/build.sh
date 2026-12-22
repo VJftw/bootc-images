@@ -34,12 +34,13 @@ sed -i -e '/^action\/lock_screen=false$/d' -e '/^kcm_sddm\.desktop=false$/d' /et
 sed -i 's/^LockOnResume=.*/LockOnResume=true/' /etc/xdg/kscreenlockerrc
 
 # Less aggressive idle timers on battery: dim after 4m, screen off after 5m, suspend after 15m
-# (idleTime is in milliseconds for DimDisplay/SuspendSession and seconds for DPMSControl)
-sed -i \
-  -e '/^\[Battery\]\[DimDisplay\]$/,/^$/ s/^idleTime=.*/idleTime=240000/' \
-  -e '/^\[Battery\]\[DPMSControl\]$/,/^$/ s/^idleTime=.*/idleTime=300/' \
-  -e '/^\[Battery\]\[SuspendSession\]$/,/^$/ s/^idleTime=.*/idleTime=900000/' \
-  /etc/xdg/powermanagementprofilesrc
+powerdevil() {
+  kwriteconfig6 --file /etc/xdg/powerdevilrc --group Battery --group "$1" --key "$2" "$3"
+}
+powerdevil Display DimDisplayWhenIdle true
+powerdevil Display DimDisplayIdleTimeoutSec 240
+powerdevil Display TurnOffDisplayIdleTimeoutSec 300
+powerdevil SuspendAndShutdown AutoSuspendIdleTimeoutSec 900
 
 # Don't start Steam with every desktop login
 rm -f /etc/xdg/autostart/steam.desktop
