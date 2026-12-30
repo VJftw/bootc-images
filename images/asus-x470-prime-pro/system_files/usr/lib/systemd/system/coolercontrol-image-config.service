@@ -1,0 +1,11 @@
+[Unit]
+Description=Apply the image's CoolerControl config
+Before=coolercontrold.service
+RequiresMountsFor=/var/lib
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/coolercontrol-image-config
+
+[Install]
+WantedBy=coolercontrold.service

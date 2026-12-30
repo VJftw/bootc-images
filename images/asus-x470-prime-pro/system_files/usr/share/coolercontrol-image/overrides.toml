@@ -1,0 +1,14 @@
+# CoolerControl display-name overrides.
+# Managed by coolercontrold: comments are not preserved on rewrite.
+# Hand edits are applied at the next daemon startup.
+
+[devices.71b063a3608e1f4f066afff5ba8ad37f92375b73d6005164d9e16752347f8742]
+device_name = "it8665"
+
+[devices.71b063a3608e1f4f066afff5ba8ad37f92375b73d6005164d9e16752347f8742.channels]
+fan1 = { label = "CPU Fans" }
+fan2 = { label = "Chassis Fan (Top)" }
+fan3 = { label = "Chassis Fan (Front Bottom)" }
+fan4 = { label = "Chassis Fan (Front Top)" }
+temp1 = { channel_label = "Temp1", label = "CPU Temp" }
+temp2 = { channel_label = "Temp2", label = "Motherboard" }
