@@ -1,0 +1,26 @@
+#!/bin/bash
+# Apply the image's CoolerControl config whenever the shipped copy changes.
+#
+# Files in /etc that were modified on a machine are not replaced by image
+# updates, so the config is shipped in /usr/share and copied into place here.
+# Changes made in the CoolerControl UI last until the shipped config changes;
+# the replaced files are kept in $STATE/previous.
+set -euo pipefail
+
+SRC=${SRC:-/usr/share/coolercontrol-image}
+DEST=${DEST:-/etc/coolercontrol}
+STATE=${STATE:-/var/lib/coolercontrol-image}
+
+new=$(cd "$SRC" && sha256sum -- * | sha256sum | cut -d' ' -f1)
+[[ -f $STATE/applied && $(<"$STATE/applied") == "$new" ]] && exit 0
+
+mkdir -p "$DEST" "$STATE/previous"
+for f in "$SRC"/*; do
+    name=${f##*/}
+    if [[ -f $DEST/$name ]]; then
+        cp "$DEST/$name" "$STATE/previous/$name"
+    fi
+    install -m 0644 "$f" "$DEST/$name"
+done
+echo "$new" > "$STATE/applied"
+echo "Applied the image's CoolerControl config; previous files are in $STATE/previous"
