@@ -5,6 +5,7 @@
 # start: switch the dummy to the client's resolution/refresh rate, make it primary, disable the real monitor.
 #        Aborts without touching the displays (and shows a notification) if Sunshine has no approved
 #        screen sharing permission, which would otherwise leave a blank host screen and no video.
+#        Retries if the switch does not take (a waking monitor), then falls back to the real monitor.
 # stop:  restore the real monitor, park the dummy at 4K60 and disable it.
 #        (At 4K 100/120 Hz the RX 5700 pins its memory clock at max and idles at ~29 W instead of ~5 W,
 #        and KDE falls back to the dummy's last mode when the real monitor is switched off.)
@@ -27,6 +28,7 @@ VIRTUAL_IDLE_WIDTH="${VIRTUAL_IDLE_WIDTH:-3840}"
 VIRTUAL_IDLE_HEIGHT="${VIRTUAL_IDLE_HEIGHT:-2160}"
 
 INHIBIT_PIDFILE="$XDG_RUNTIME_DIR/sunshine-idle-inhibit.pid"
+SWITCH_ATTEMPTS="${SWITCH_ATTEMPTS:-5}"
 
 # Run a command on the host if Sunshine runs this script inside its flatpak sandbox.
 host() {
@@ -71,6 +73,30 @@ stop_idle_inhibit() {
     fi
 }
 
+# Whether an output is being driven, according to the kernel. kscreen-doctor can exit 0 when KWin
+# rejects a change, so its exit status cannot be relied on.
+output_enabled() {
+    host sh -c 'grep -qx enabled /sys/class/drm/card*-"$1"/enabled' sh "$1"
+}
+
+# Switch to the dummy and check that it stuck. A monitor that was asleep can drop off and reconnect
+# while waking, during which KWin rejects changes or goes back to its previous layout.
+switch_to_dummy() {
+    local attempt
+    for ((attempt = 1; attempt <= SWITCH_ATTEMPTS; attempt++)); do
+        kscreen-doctor "output.$VIRTUAL_DISPLAY_ID.enable" "output.$VIRTUAL_DISPLAY_ID.mode.$1" || true
+        kscreen-doctor "output.$VIRTUAL_DISPLAY_ID.primary" || true
+        sleep 1
+        kscreen-doctor "output.$REAL_DISPLAY_ID.disable" || true
+        sleep 2
+        if output_enabled "$VIRTUAL_DISPLAY_ID" && ! output_enabled "$REAL_DISPLAY_ID"; then
+            return 0
+        fi
+        echo "Switch to $VIRTUAL_DISPLAY_ID did not take (attempt $attempt of $SWITCH_ATTEMPTS)" >&2
+    done
+    return 1
+}
+
 park_at_60hz() {
     kscreen-doctor "output.$VIRTUAL_DISPLAY_ID.addCustomMode.$1.$2.60000.full" || true
     kscreen-doctor "output.$VIRTUAL_DISPLAY_ID.mode.${1}x${2}@60" || true
@@ -94,10 +120,14 @@ start)
 
     mode="${SUNSHINE_CLIENT_WIDTH}x${SUNSHINE_CLIENT_HEIGHT}@${SUNSHINE_CLIENT_FPS}"
     kscreen-doctor "output.$VIRTUAL_DISPLAY_ID.addCustomMode.${SUNSHINE_CLIENT_WIDTH}.${SUNSHINE_CLIENT_HEIGHT}.${SUNSHINE_CLIENT_FPS}000.full" || true
-    kscreen-doctor "output.$VIRTUAL_DISPLAY_ID.enable" "output.$VIRTUAL_DISPLAY_ID.mode.$mode"
-    kscreen-doctor "output.$VIRTUAL_DISPLAY_ID.primary"
-    sleep 1
-    kscreen-doctor "output.$REAL_DISPLAY_ID.disable"
+    if ! switch_to_dummy "$mode"; then
+        # Stream the real monitor instead of failing the session or leaving no display on.
+        kscreen-doctor "output.$REAL_DISPLAY_ID.enable" "output.$REAL_DISPLAY_ID.primary" "output.$REAL_DISPLAY_ID.mode.$DEFAULT_MODE" || true
+        kscreen-doctor "output.$VIRTUAL_DISPLAY_ID.disable" || true
+        host notify-send --app-name=Sunshine --icon=dialog-warning \
+            "Streaming the monitor" \
+            "Could not switch to the dummy plug. Quit the session and connect again to retry." || true
+    fi
     ;;
 stop)
     stop_idle_inhibit
